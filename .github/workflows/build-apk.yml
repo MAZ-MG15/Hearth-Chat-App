@@ -7,6 +7,9 @@ on:
       - master
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -31,11 +34,18 @@ jobs:
           "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0" || \
             "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0" || true
 
+      - name: Configure Firebase config from secret (optional)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          fi
+
       - name: Restore or generate debug keystore
         run: |
           if [ -f debug.keystore.base64 ]; then
             base64 -d debug.keystore.base64 > debug.keystore
-            echo "Restored debug.keystore from debug.keystore.base64"
           else
             keytool -genkeypair -v \
               -keystore debug.keystore \
@@ -46,7 +56,6 @@ jobs:
               -keysize 2048 \
               -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
-            echo "Generated fallback debug.keystore"
           fi
 
       - name: Set up Gradle
@@ -62,6 +71,15 @@ jobs:
           else
             gradle :app:assembleDebug --no-daemon --stacktrace
           fi
+
+      - name: Publish APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-debug
+          name: Hearth Latest Debug APK
+          body: Latest automatically built debug APK for Hearth. Tap app-debug.apk below to download and install.
+          files: app/build/outputs/apk/debug/app-debug.apk
+          make_latest: true
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
