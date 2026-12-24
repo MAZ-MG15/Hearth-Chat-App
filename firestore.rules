@@ -1,0 +1,271 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 160 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidScene(scene) {
+      return scene in ['rain', 'hearth', 'forest', 'drone'];
+    }
+
+    function isValidMessageType(msgType) {
+      return msgType in ['text', 'warmth', 'ambient_invite', 'sticker'];
+    }
+
+    function isValidMood(mood) {
+      return mood in ['peaceful', 'cozy', 'hopeful', 'grateful', 'lonely', 'tired', 'joyful'];
+    }
+
+    function isValidActivity(act) {
+      return act in ['reading', 'working', 'resting', 'listening', 'tea'];
+    }
+
+    function isValidServerTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidPhoneHash(hash) {
+      return hash is string && hash.size() == 64 && hash.matches('^[a-f0-9]+$');
+    }
+
+    // --- ENTITY VALIDATORS ---
+    function isValidUserSettings(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+             data.friendCode is string && data.friendCode.size() >= 4 && data.friendCode.size() <= 20 &&
+             data.darkTheme is bool &&
+             data.defaultScene is string && isValidScene(data.defaultScene) &&
+             (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() >= 7 && data.phoneNumber.size() <= 20)) &&
+             (!('phoneHash' in data) || isValidPhoneHash(data.phoneHash)) &&
+             isValidServerTimestamp(data.createdAt) &&
+             isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidPhoneIndex(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidPhoneHash(data.phoneHash) &&
+             isValidServerTimestamp(data.createdAt) &&
+             isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidPublicProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+             data.friendCode is string && data.friendCode.size() >= 4 && data.friendCode.size() <= 20 &&
+             data.publicKeyB64 is string && data.publicKeyB64.size() >= 20 && data.publicKeyB64.size() <= 512 &&
+             data.keyFingerprint is string && data.keyFingerprint.size() >= 8 && data.keyFingerprint.size() <= 128 &&
+             (!('statusText' in data) || (data.statusText is string && data.statusText.size() <= 80)) &&
+             (!('feelingMood' in data) || (data.feelingMood is string && isValidMood(data.feelingMood))) &&
+             (!('avatarB64' in data) || (data.avatarB64 is string && data.avatarB64.size() <= 80000)) &&
+             (!('activeRoomId' in data) || (data.activeRoomId is string && data.activeRoomId.size() <= 40)) &&
+             data.searchable is bool &&
+             isValidServerTimestamp(data.createdAt) &&
+             isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidConversation(data) {
+      return data.memberUids is list &&
+             data.memberUids.size() >= 1 && data.memberUids.size() <= 2 &&
+             data.memberUids[0] is string &&
+             data.memberNames is map && data.memberNames.size() >= 1 && data.memberNames.size() <= 2 &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             (!('lastCiphertextB64' in data) || (data.lastCiphertextB64 is string && data.lastCiphertextB64.size() <= 8192)) &&
+             (!('lastIvB64' in data) || (data.lastIvB64 is string && data.lastIvB64.size() <= 64)) &&
+             (!('lastSenderUid' in data) || (data.lastSenderUid is string && data.lastSenderUid.size() <= 128)) &&
+             (!('lastMessageType' in data) || (data.lastMessageType is string && isValidMessageType(data.lastMessageType))) &&
+             (!('lastAmbientScene' in data) || (data.lastAmbientScene is string && isValidScene(data.lastAmbientScene))) &&
+             isValidServerTimestamp(data.createdAt) &&
+             isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidMessage(data) {
+      return data.memberUids is list &&
+             data.memberUids.size() >= 1 && data.memberUids.size() <= 2 &&
+             data.memberUids[0] is string &&
+             data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+             data.ciphertextB64 is string && data.ciphertextB64.size() >= 4 && data.ciphertextB64.size() <= 120000 &&
+             data.ivB64 is string && data.ivB64.size() >= 8 && data.ivB64.size() <= 64 &&
+             data.cipherVersion is int && data.cipherVersion == 1 &&
+             data.messageType is string && isValidMessageType(data.messageType) &&
+             (!('ambientScene' in data) || (data.ambientScene is string && isValidScene(data.ambientScene))) &&
+             isValidServerTimestamp(data.createdAt);
+    }
+
+    function isValidPresenceMember(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.roomId is string && data.roomId in ['rainy_window', 'warm_hearth', 'misty_pines', 'night_sanctuary'] &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+             data.activity is string && isValidActivity(data.activity) &&
+             (!('intention' in data) || (data.intention is string && data.intention.size() <= 80)) &&
+             data.soundScene is string && isValidScene(data.soundScene) &&
+             data.warmthCount is int && data.warmthCount >= 0 && data.warmthCount <= 100000 &&
+             data.active is bool &&
+             isValidServerTimestamp(data.createdAt) &&
+             isValidServerTimestamp(data.updatedAt);
+    }
+
+    // --- 1. PRIVATE USER SETTINGS ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'friendCode', 'darkTheme', 'defaultScene', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'friendCode', 'darkTheme', 'defaultScene', 'phoneNumber', 'phoneHash', 'createdAt', 'updatedAt']) &&
+                       isValidUserSettings(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserSettings(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().friendCode == existing().friendCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'darkTheme', 'defaultScene', 'phoneNumber', 'phoneHash', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // --- 1b. PRIVATE HASHED PHONE DISCOVERY INDEX (NO LIST SCRAPING) ---
+    match /phoneIndex/{phoneHash} {
+      allow get: if isSignedIn() && isValidPhoneHash(phoneHash);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidPhoneHash(phoneHash) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().phoneHash == phoneHash &&
+                       incoming().keys().hasAll(['userId', 'phoneHash', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'phoneHash', 'createdAt', 'updatedAt']) &&
+                       isValidPhoneIndex(incoming());
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() &&
+                       isValidPhoneHash(phoneHash) &&
+                       existing().userId == request.auth.uid;
+    }
+
+    // --- 2. PUBLIC E2EE KEY DIRECTORY (PII-FREE) ---
+    match /publicProfiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && resource.data.searchable == true;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'friendCode', 'publicKeyB64', 'keyFingerprint', 'searchable', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'friendCode', 'publicKeyB64', 'keyFingerprint', 'statusText', 'feelingMood', 'avatarB64', 'activeRoomId', 'searchable', 'createdAt', 'updatedAt']) &&
+                       isValidPublicProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidPublicProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().friendCode == existing().friendCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'publicKeyB64', 'keyFingerprint', 'statusText', 'feelingMood', 'avatarB64', 'activeRoomId', 'searchable', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // --- 3. E2EE CONVERSATION ENVELOPES ---
+    match /conversations/{convId} {
+      allow get: if isSignedIn() && isValidId(convId) && (resource == null || request.auth.uid in existing().memberUids);
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(convId) &&
+                       incoming().createdBy == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().keys().hasAll(['memberUids', 'memberNames', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['memberUids', 'memberNames', 'createdBy', 'lastCiphertextB64', 'lastIvB64', 'lastSenderUid', 'lastMessageType', 'lastAmbientScene', 'createdAt', 'updatedAt']) &&
+                       isValidConversation(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(convId) &&
+                       isValidConversation(incoming()) &&
+                       request.auth.uid in existing().memberUids &&
+                       incoming().memberUids == existing().memberUids &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['memberNames', 'lastCiphertextB64', 'lastIvB64', 'lastSenderUid', 'lastMessageType', 'lastAmbientScene', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(convId) && request.auth.uid in existing().memberUids;
+
+      // --- 4. IMMUTABLE E2EE MESSAGES SUBCOLLECTION ---
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(convId) && isValidId(messageId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(convId) &&
+                         isValidId(messageId) &&
+                         incoming().senderUid == request.auth.uid &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll(['memberUids', 'senderUid', 'ciphertextB64', 'ivB64', 'cipherVersion', 'messageType', 'createdAt']) &&
+                         incoming().keys().hasOnly(['memberUids', 'senderUid', 'ciphertextB64', 'ivB64', 'cipherVersion', 'messageType', 'ambientScene', 'createdAt']) &&
+                         isValidMessage(incoming());
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(convId) && isValidId(messageId) && existing().senderUid == request.auth.uid;
+      }
+    }
+
+    // --- 5. QUIET PRESENCE / BODY-DOUBLING ROOMS ---
+    match /presenceRooms/{roomId}/members/{userId} {
+      allow get: if isSignedIn() && isValidId(roomId) && isValidId(userId);
+      allow list: if isSignedIn() && resource.data.active == true;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(roomId) &&
+                       isValidId(userId) &&
+                       incoming().userId == userId &&
+                       incoming().roomId == roomId &&
+                       incoming().warmthCount == 0 &&
+                       incoming().keys().hasAll(['userId', 'roomId', 'displayName', 'activity', 'soundScene', 'warmthCount', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'roomId', 'displayName', 'activity', 'intention', 'soundScene', 'warmthCount', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidPresenceMember(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       isValidId(userId) &&
+                       isValidPresenceMember(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().roomId == existing().roomId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Owner updates own presence state
+                         (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'activity', 'intention', 'soundScene', 'active', 'updatedAt'])) ||
+                         // Action 2: Another member sends a gentle warmth pulse (+1)
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['warmthCount', 'updatedAt']) && incoming().warmthCount == existing().warmthCount + 1)
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(roomId) && isValidId(userId);
+    }
+  }
+}

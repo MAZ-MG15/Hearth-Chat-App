@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Hearth</string>
+    <string name="tagline">Quiet, end-to-end encrypted conversations &amp; comforting ambient presence.</string>
+    <string name="tab_whispers">Whispers</string>
+    <string name="tab_sanctuary">Sanctuary</string>
+    <string name="tab_vault">Vault</string>
+    <string name="sign_in_google">Continue with Google</string>
+    <string name="e2ee_badge">End-to-End Encrypted</string>
+    <string name="self_journal_title">Quiet Journal</string>
+    <string name="self_journal_subtitle">Private space encrypted just for you</string>
+</resources>

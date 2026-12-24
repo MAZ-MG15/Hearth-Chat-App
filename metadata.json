@@ -1,0 +1,6 @@
+{
+  "name": "Hearth",
+  "description": "Minimalist end-to-end encrypted messaging with shared ambient soundscapes and comforting presence.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

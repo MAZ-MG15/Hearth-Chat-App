@@ -1,0 +1,131 @@
+{
+  "entities": {
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Private per-user preferences for Hearth (zero email/phone PII stored).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "Chosen sanctuary display name." },
+        "friendCode": { "type": "string", "description": "Shareable short code for encrypted friend discovery." },
+        "darkTheme": { "type": "boolean", "description": "Whether Dusk Sanctuary dark theme is active." },
+        "defaultScene": { "type": "string", "enum": ["rain", "hearth", "forest", "drone"], "description": "Preferred ambient soundscape." },
+        "phoneNumber": { "type": "string", "description": "Optional owner-private normalized phone number (never exposed publicly)." },
+        "phoneHash": { "type": "string", "description": "Optional SHA-256 hash of normalized phone number matching /phoneIndex." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "friendCode", "darkTheme", "defaultScene", "createdAt", "updatedAt"]
+    },
+    "PhoneIndex": {
+      "title": "PhoneIndex",
+      "description": "One-way SHA-256 phone number hash mapping to a userId for private contact discovery (get-only, no list scraping).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "phoneHash": { "type": "string", "description": "64-char lowercase hex SHA-256 hash of hearth-phone-v1:{e164}." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["userId", "phoneHash", "createdAt", "updatedAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Minimal PII-free public key directory for ECDH P-256 end-to-end encryption.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "Public display name." },
+        "friendCode": { "type": "string", "description": "Shareable code (e.g. HRTH-4K9M)." },
+        "publicKeyB64": { "type": "string", "description": "Base64-encoded X.509 EC P-256 public key." },
+        "keyFingerprint": { "type": "string", "description": "Formatted SHA-256 fingerprint of public key." },
+        "statusText": { "type": "string", "description": "Short comforting presence note." },
+        "feelingMood": { "type": "string", "enum": ["peaceful", "cozy", "hopeful", "grateful", "lonely", "tired", "joyful"], "description": "Current shared emotional state." },
+        "avatarB64": { "type": "string", "description": "Optional compact Base64 JPEG profile photo thumbnail (<= 80KB)." },
+        "activeRoomId": { "type": "string", "description": "Optional quiet presence room ID." },
+        "searchable": { "type": "boolean", "description": "Allows encrypted peer discovery via friendCode." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["userId", "displayName", "friendCode", "publicKeyB64", "keyFingerprint", "searchable", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Encrypted conversation envelope holding only ciphertext metadata (zero plaintext).",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array", "description": "1 or 2 participant UIDs." },
+        "memberNames": { "type": "object", "description": "Map of participant UID to display name." },
+        "createdBy": { "type": "string", "description": "UID who initiated the conversation." },
+        "lastCiphertextB64": { "type": "string", "description": "Optional Base64 AES-256-GCM ciphertext of latest message preview." },
+        "lastIvB64": { "type": "string", "description": "Optional Base64 12-byte GCM IV of latest message preview." },
+        "lastSenderUid": { "type": "string", "description": "Optional UID of latest message sender." },
+        "lastMessageType": { "type": "string", "enum": ["text", "warmth", "ambient_invite", "sticker"], "description": "Latest message kind." },
+        "lastAmbientScene": { "type": "string", "enum": ["rain", "hearth", "forest", "drone"], "description": "Optional ambient scene for invites." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["memberUids", "memberNames", "createdBy", "createdAt", "updatedAt"]
+    },
+    "EncryptedMessage": {
+      "title": "EncryptedMessage",
+      "description": "Immutable AES-256-GCM encrypted message or anime sticker payload inside a conversation.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array", "description": "Denormalized list of 1-2 participant UIDs for rule checks." },
+        "senderUid": { "type": "string", "description": "Sender Firebase Auth UID." },
+        "ciphertextB64": { "type": "string", "description": "Base64 AES-256-GCM ciphertext (<= 120000 chars for E2EE anime stickers)." },
+        "ivB64": { "type": "string", "description": "Base64 12-byte random IV." },
+        "cipherVersion": { "type": "integer", "description": "Cipher suite version (1 = ECDH-P256 + HKDF-SHA256 + AES-256-GCM)." },
+        "messageType": { "type": "string", "enum": ["text", "warmth", "ambient_invite", "sticker"], "description": "Kind of encrypted message." },
+        "ambientScene": { "type": "string", "enum": ["rain", "hearth", "forest", "drone"], "description": "Optional ambient scene tag." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["memberUids", "senderUid", "ciphertextB64", "ivB64", "cipherVersion", "messageType", "createdAt"]
+    },
+    "PresenceMember": {
+      "title": "PresenceMember",
+      "description": "Quiet body-doubling presence seat inside a shared ambient sanctuary room.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Seated member UID." },
+        "roomId": { "type": "string", "description": "Presence room identifier." },
+        "displayName": { "type": "string", "description": "Chosen display name." },
+        "activity": { "type": "string", "enum": ["reading", "working", "resting", "listening", "tea"], "description": "Quiet activity badge." },
+        "intention": { "type": "string", "description": "Optional short quiet intention note." },
+        "soundScene": { "type": "string", "enum": ["rain", "hearth", "forest", "drone"], "description": "Active ambient soundscape." },
+        "warmthCount": { "type": "integer", "description": "Number of gentle warmth pulses received." },
+        "active": { "type": "boolean", "description": "Whether the member is currently seated." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["userId", "roomId", "displayName", "activity", "soundScene", "warmthCount", "active", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Private user settings accessible strictly by the authenticated owner."
+    },
+    "/phoneIndex/{phoneHash}": {
+      "schema": { "$ref": "#/entities/PhoneIndex" },
+      "description": "One-way hashed phone lookup index (single-doc get only; list disabled to prevent scraping)."
+    },
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "PII-free E2EE public key directory for friend code lookup."
+    },
+    "/conversations/{convId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Encrypted conversation envelopes scoped strictly to memberUids."
+    },
+    "/conversations/{convId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/EncryptedMessage" },
+      "description": "Immutable E2EE messages scoped via denormalized memberUids."
+    },
+    "/presenceRooms/{roomId}/members/{userId}": {
+      "schema": { "$ref": "#/entities/PresenceMember" },
+      "description": "Shared quiet presence seats for comforting anti-loneliness rooms."
+    }
+  }
+}
